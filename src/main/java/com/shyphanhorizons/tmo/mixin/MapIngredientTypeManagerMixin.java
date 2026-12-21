@@ -4,42 +4,56 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Caches GTCEu's resolved ingredient-function chain for each runtime
- * ingredient class and capability content class.
- *
- * ClassValue avoids a global strong-key map of runtime Class objects, which
- * could otherwise retain mod classes/classloaders across integrated-server
- * lifecycle changes. Replacing the ClassValue on registration invalidates
- * every cached resolution without retaining the old cache globally.
+ * Caches GTCEu's resolved ingredient-function chain for each ingredient class
+ * and capability content class. Both class dimensions use ClassValue, so a
+ * long-lived outer class cannot pin a stopAt class or its mod classloader via
+ * a strong Class-keyed map.
  */
 @Mixin(targets = "com.gregtechceu.gtceu.api.recipe.lookup.ingredient.MapIngredientTypeManager", remap = false)
 abstract class MapIngredientTypeManagerMixin {
     @Unique
-    private static volatile ClassValue<ConcurrentMap<Class<?>, List<?>>> tmo$resolvedTypes =
+    private static volatile ClassValue<ClassValue<AtomicReference<tmo$CacheEntry>>> tmo$resolvedTypes =
             tmo$newCacheGeneration();
 
     @Unique
-    private static ClassValue<ConcurrentMap<Class<?>, List<?>>> tmo$newCacheGeneration() {
+    private static ClassValue<ClassValue<AtomicReference<tmo$CacheEntry>>> tmo$newCacheGeneration() {
         return new ClassValue<>() {
             @Override
-            protected ConcurrentMap<Class<?>, List<?>> computeValue(Class<?> type) {
-                return new ConcurrentHashMap<>();
+            protected ClassValue<AtomicReference<tmo$CacheEntry>> computeValue(Class<?> ingredientClass) {
+                return new ClassValue<>() {
+                    @Override
+                    protected AtomicReference<tmo$CacheEntry> computeValue(Class<?> stopAtClass) {
+                        return new AtomicReference<>(tmo$CacheEntry.MISS);
+                    }
+                };
             }
         };
     }
 
-    /**
-     * Called reflectively by the optional GTCEu lifecycle hook after a world
-     * session ends (and before a fresh session starts).
-     */
+    @Unique
+    private static final class tmo$CacheEntry {
+        private static final tmo$CacheEntry MISS = new tmo$CacheEntry(false, null);
+
+        private final boolean present;
+        private final List<?> types;
+
+        private tmo$CacheEntry(boolean present, List<?> types) {
+            this.present = present;
+            this.types = types;
+        }
+
+        private static tmo$CacheEntry hit(List<?> types) {
+            return new tmo$CacheEntry(true, types);
+        }
+    }
+
+    /** Called reflectively by the optional GTCEu lifecycle hook. */
     @Unique
     public static void tmo$clearCache() {
         tmo$resolvedTypes = tmo$newCacheGeneration();
@@ -50,9 +64,9 @@ abstract class MapIngredientTypeManagerMixin {
             Class<?> objectClass,
             Class<?> stopAt,
             CallbackInfoReturnable<List<?>> cir) {
-        List<?> cached = tmo$resolvedTypes.get(objectClass).get(stopAt);
-        if (cached != null) {
-            cir.setReturnValue(cached);
+        tmo$CacheEntry cached = tmo$resolvedTypes.get(objectClass).get(stopAt).get();
+        if (cached.present) {
+            cir.setReturnValue((List) cached.types);
         }
     }
 
@@ -63,7 +77,7 @@ abstract class MapIngredientTypeManagerMixin {
             CallbackInfoReturnable<List<?>> cir) {
         List<?> resolved = cir.getReturnValue();
         if (resolved != null) {
-            tmo$resolvedTypes.get(objectClass).put(stopAt, resolved);
+            tmo$resolvedTypes.get(objectClass).get(stopAt).set(tmo$CacheEntry.hit(resolved));
         }
     }
 
