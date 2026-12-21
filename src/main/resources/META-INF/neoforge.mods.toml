@@ -26,6 +26,6 @@ side="BOTH"
 [[dependencies.too_much_optimizations]]
 modId="gtceu"
 type="optional"
-versionRange="[8.0.4,)"
+versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
