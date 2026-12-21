@@ -13,45 +13,28 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Caches GTCEu's resolved ingredient-function chain for each ingredient class
  * and capability content class. Both class dimensions use ClassValue, so a
- * long-lived outer class cannot pin a stopAt class or its mod classloader via
- * a strong Class-keyed map.
+ * long-lived outer class cannot pin a stopAt class or its defining mod
+ * classloader through a strong Class-keyed map.
  */
 @Mixin(targets = "com.gregtechceu.gtceu.api.recipe.lookup.ingredient.MapIngredientTypeManager", remap = false)
 abstract class MapIngredientTypeManagerMixin {
     @Unique
-    private static volatile ClassValue<ClassValue<AtomicReference<tmo$CacheEntry>>> tmo$resolvedTypes =
+    private static volatile ClassValue<ClassValue<AtomicReference<List<?>>>> tmo$resolvedTypes =
             tmo$newCacheGeneration();
 
     @Unique
-    private static ClassValue<ClassValue<AtomicReference<tmo$CacheEntry>>> tmo$newCacheGeneration() {
+    private static ClassValue<ClassValue<AtomicReference<List<?>>>> tmo$newCacheGeneration() {
         return new ClassValue<>() {
             @Override
-            protected ClassValue<AtomicReference<tmo$CacheEntry>> computeValue(Class<?> ingredientClass) {
+            protected ClassValue<AtomicReference<List<?>>> computeValue(Class<?> ingredientClass) {
                 return new ClassValue<>() {
                     @Override
-                    protected AtomicReference<tmo$CacheEntry> computeValue(Class<?> stopAtClass) {
-                        return new AtomicReference<>(tmo$CacheEntry.MISS);
+                    protected AtomicReference<List<?>> computeValue(Class<?> stopAtClass) {
+                        return new AtomicReference<>();
                     }
                 };
             }
         };
-    }
-
-    @Unique
-    private static final class tmo$CacheEntry {
-        private static final tmo$CacheEntry MISS = new tmo$CacheEntry(false, null);
-
-        private final boolean present;
-        private final List<?> types;
-
-        private tmo$CacheEntry(boolean present, List<?> types) {
-            this.present = present;
-            this.types = types;
-        }
-
-        private static tmo$CacheEntry hit(List<?> types) {
-            return new tmo$CacheEntry(true, types);
-        }
     }
 
     /** Called reflectively by the optional GTCEu lifecycle hook. */
@@ -65,9 +48,9 @@ abstract class MapIngredientTypeManagerMixin {
             Class<?> objectClass,
             Class<?> stopAt,
             CallbackInfoReturnable<List<?>> cir) {
-        tmo$CacheEntry cached = tmo$resolvedTypes.get(objectClass).get(stopAt).get();
-        if (cached.present) {
-            cir.setReturnValue((List) cached.types);
+        List<?> cached = tmo$resolvedTypes.get(objectClass).get(stopAt).get();
+        if (cached != null) {
+            cir.setReturnValue((List) cached);
         }
     }
 
@@ -78,7 +61,7 @@ abstract class MapIngredientTypeManagerMixin {
             CallbackInfoReturnable<List<?>> cir) {
         List<?> resolved = cir.getReturnValue();
         if (resolved != null) {
-            tmo$resolvedTypes.get(objectClass).get(stopAt).set(tmo$CacheEntry.hit(resolved));
+            tmo$resolvedTypes.get(objectClass).get(stopAt).set(resolved);
         }
     }
 
