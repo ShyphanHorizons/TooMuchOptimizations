@@ -36,6 +36,15 @@ abstract class MapIngredientTypeManagerMixin {
         };
     }
 
+    /**
+     * Called reflectively by the optional GTCEu lifecycle hook after a world
+     * session ends (and before a fresh session starts).
+     */
+    @Unique
+    public static void tmo$clearCache() {
+        tmo$resolvedTypes = tmo$newCacheGeneration();
+    }
+
     @Inject(method = "getTypesForClass", at = @At("HEAD"), cancellable = true, remap = false)
     private static void tmo$useCachedTypes(
             Class<?> objectClass,
@@ -60,7 +69,6 @@ abstract class MapIngredientTypeManagerMixin {
 
     @Inject(method = "registerMapIngredient", at = @At("RETURN"), remap = false)
     private static void tmo$invalidateAfterRegistration(CallbackInfo ci) {
-        // A new generation atomically invalidates all prior resolutions.
-        tmo$resolvedTypes = tmo$newCacheGeneration();
+        tmo$clearCache();
     }
 }
