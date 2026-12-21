@@ -15,24 +15,26 @@ import java.util.concurrent.ConcurrentMap;
  * Caches GTCEu's resolved ingredient-function chain for each runtime
  * ingredient class and capability content class.
  *
- * ClassValue is intentional: a static Map<Class<?>, ...> strongly retains
- * every class used as a key. In an integrated server, that can retain mod
- * classloaders after a world/server lifecycle ends. ClassValue associates the
- * per-class cache with the lifetime of the runtime class instead.
- *
- * Cache invalidation remains tied to GTCEu's registration method, so addons
- * registering custom map ingredients cannot leave stale resolutions.
+ * ClassValue avoids a global strong-key map of runtime Class objects, which
+ * could otherwise retain mod classes/classloaders across integrated-server
+ * lifecycle changes. Replacing the ClassValue on registration invalidates
+ * every cached resolution without retaining the old cache globally.
  */
 @Mixin(targets = "com.gregtechceu.gtceu.api.recipe.lookup.ingredient.MapIngredientTypeManager", remap = false)
 abstract class MapIngredientTypeManagerMixin {
     @Unique
-    private static final ClassValue<ConcurrentMap<Class<?>, List<?>>> tmo$resolvedTypes =
-            new ClassValue<>() {
-                @Override
-                protected ConcurrentMap<Class<?>, List<?>> computeValue(Class<?> type) {
-                    return new ConcurrentHashMap<>();
-                }
-            };
+    private static volatile ClassValue<ConcurrentMap<Class<?>, List<?>>> tmo$resolvedTypes =
+            tmo$newCacheGeneration();
+
+    @Unique
+    private static ClassValue<ConcurrentMap<Class<?>, List<?>>> tmo$newCacheGeneration() {
+        return new ClassValue<>() {
+            @Override
+            protected ConcurrentMap<Class<?>, List<?>> computeValue(Class<?> type) {
+                return new ConcurrentHashMap<>();
+            }
+        };
+    }
 
     @Inject(method = "getTypesForClass", at = @At("HEAD"), cancellable = true, remap = false)
     private static void tmo$useCachedTypes(
@@ -58,22 +60,7 @@ abstract class MapIngredientTypeManagerMixin {
 
     @Inject(method = "registerMapIngredient", at = @At("RETURN"), remap = false)
     private static void tmo$invalidateAfterRegistration(CallbackInfo ci) {
-        // ClassValue has no global clear operation. Remove the entry for
-        // classes is unnecessary here: registrations alter the mapping for
-        // every class. A generation swap invalidates all prior per-class maps.
-        tmo$cacheGeneration = newCacheGeneration();
-    }
-
-    @Unique
-    private static volatile ClassValue<ConcurrentMap<Class<?>, List<?>>> tmo$cacheGeneration = tmo$resolvedTypes;
-
-    @Unique
-    private static ClassValue<ConcurrentMap<Class<?>, List<?>>> newCacheGeneration() {
-        return new ClassValue<>() {
-            @Override
-            protected ConcurrentMap<Class<?>, List<?>> computeValue(Class<?> type) {
-                return new ConcurrentHashMap<>();
-            }
-        };
+        // A new generation atomically invalidates all prior resolutions.
+        tmo$resolvedTypes = tmo$newCacheGeneration();
     }
 }
