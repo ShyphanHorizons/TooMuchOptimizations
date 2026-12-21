@@ -10,6 +10,18 @@ A combined distribution for Minecraft 1.21.1 / NeoForge / Java 21.
 
 The outer file is named `TooMuchOptimizations.jar`. NeoForge will discover both mod entries from that single file; the bundled Collections port keeps its own mod ID so its existing config and mixin registration continue to work.
 
+## GTCEu 8.0.4 + EMI early-classloading crash
+
+The startup failure naming `gtceu.mixins.json:emi.EmiApiAccessor` is inside GTCEu, not this addon. NeoForge's early-display phase has already loaded `dev.emi.emi.api.EmiApi` before GTCEu's mixin config is prepared. An ordinary addon mixin cannot undo that class load or veto GTCEu's mixin during its prepare phase.
+
+A source-level compatibility patch is provided at [`patches/apply_gtceu_emi_fix.py`](patches/apply_gtceu_emi_fix.py). Apply it to a GTCEu 1.21.1-8.0.4 source checkout, then rebuild GTCEu with Java 21. It removes the `EmiApiAccessor` mixin registration and defers the private EMI page-setting call until the recipe-category action is used. This preserves the category navigation path in principle, but the rebuilt GTCEu must still be runtime-tested with EMI before being considered verified.
+
+```bash
+python patches/apply_gtceu_emi_fix.py
+```
+
+This script must be run from the GTCEu source repository root. It does not patch an installed GTCEu JAR and does not make the existing TooMuchOptimizations JAR alone fix this crash.
+
 ## Build
 
 Requires Java 21 and Gradle 8.10.2+.
