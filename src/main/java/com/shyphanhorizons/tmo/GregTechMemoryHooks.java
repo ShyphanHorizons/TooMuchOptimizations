@@ -1,18 +1,20 @@
 package com.shyphanhorizons.tmo;
 
-import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /**
- * Optional GTCEu integration. GTCEu's MapIngredientPool is only an interning
- * optimization used while its recipe lookup database is populated. The recipe
- * database stores its own references, so releasing the temporary interning
- * index after the server has finished loading recipes is safe.
+ * Optional GTCEu integration. GTCEu's MapIngredientPool is an interning index
+ * used while recipe lookup databases are populated. Once a datapack reload has
+ * completed, the recipe lookup database retains its own ingredient references;
+ * releasing the temporary index avoids keeping a second set of weak-map
+ * bookkeeping alive for the lifetime of the server.
  *
- * Reflection keeps GTCEu optional and avoids loading its classes when absent.
+ * Reflection keeps GTCEu optional and supports compatible GTCEu builds without
+ * linking this mod against one specific GTCEu release.
  */
 final class GregTechMemoryHooks {
     private static final String POOL_CLASS =
@@ -22,11 +24,18 @@ final class GregTechMemoryHooks {
 
     static void register() {
         NeoForge.EVENT_BUS.addListener(GregTechMemoryHooks::onServerStarted);
+        NeoForge.EVENT_BUS.addListener(GregTechMemoryHooks::onDatapackSync);
         NeoForge.EVENT_BUS.addListener(GregTechMemoryHooks::onServerStopped);
     }
 
     private static void onServerStarted(ServerStartedEvent event) {
-        clearGtceuIngredientPool("server recipe load completed");
+        clearGtceuIngredientPool("initial server recipe load completed");
+    }
+
+    private static void onDatapackSync(OnDatapackSyncEvent event) {
+        // This event fires after datapack synchronization. Re-clearing is safe
+        // if it occurs for a joining player; the GT recipe DB owns its entries.
+        clearGtceuIngredientPool("datapack synchronization completed");
     }
 
     private static void onServerStopped(ServerStoppedEvent event) {
