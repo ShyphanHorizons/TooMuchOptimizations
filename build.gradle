@@ -31,9 +31,17 @@ repositories {
         url = 'https://cursemaven.com'
         content { includeGroup 'curse.maven' }
     }
+    maven {
+        name = 'Sponge'
+        url = 'https://repo.spongepowered.org/repository/maven-public/'
+        content { includeGroup 'org.spongepowered' }
+    }
 }
 
 dependencies {
+    // Mixin is provided by the NeoForge runtime; compile against it without bundling it.
+    compileOnly 'org.spongepowered:mixin:0.8.7'
+
     // Bundle the existing NeoForge 1.21.1 port in this distribution jar.
     // Jar-in-Jar preserves its own mod metadata and license notices.
     jarJar(implementation('curse.maven:collections-of-optimizations-neo-1822356:10021954')) {
@@ -56,7 +64,8 @@ tasks.named('jar', Jar).configure {
             'Specification-Vendor': mod_authors,
             'Specification-Version': project.version,
             'Implementation-Title': project.name,
-            'Implementation-Version': project.version
+            'Implementation-Version': project.version,
+            'MixinConfigs': 'tmo.mixins.json'
         ])
     }
 }
