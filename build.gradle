@@ -25,6 +25,25 @@ neoForge {
     }
 }
 
+repositories {
+    maven {
+        name = 'CurseMaven'
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+}
+
+dependencies {
+    // Bundle the existing NeoForge 1.21.1 port in this distribution jar.
+    // Jar-in-Jar preserves its own mod metadata and license notices.
+    jarJar(implementation('curse.maven:collections-of-optimizations-neo-1822356:10021954')) {
+        version {
+            strictly '[10021954]'
+            prefer '10021954'
+        }
+    }
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 21
