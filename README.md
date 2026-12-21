@@ -1,26 +1,24 @@
 # Too Much Optimizations
 
-A combined optimization distribution for Minecraft 1.21.1 / NeoForge / Java 21.
+A combined optimization distribution for Minecraft 1.21.1 / NeoForge 21.1.265 / Java 21.
 
-## Included
+## Included optimizations
 
-- **Collections Of Optimizations NeoForge 1.1.1** is bundled as a Jar-in-Jar mod dependency. This provides a set of targeted vanilla and optional-mod optimizations. Its own mod metadata and license are retained inside the outer jar.
-- **GTCEu ingredient type lookup cache.** GTCEu resolves the runtime ingredient class hierarchy repeatedly while converting recipe ingredients. This mod caches the resolved function chain by ingredient class and capability content class, and invalidates the cache whenever GTCEu registers another ingredient function.
-- **GTCEu class-lifecycle-safe cache storage.** The lookup cache uses `ClassValue` rather than a global map with strong `Class<?>` keys. Cache generations are replaced at registration and reset at server start/stop, avoiding a long-lived global key map across integrated-server sessions.
-- **GTCEu temporary ingredient-pool cleanup.** GTCEu's `MapIngredientPool` is an interning aid used while building recipe lookup databases, not the recipe database itself. The pool is cleared after initial recipe loading and when a server stops. Existing recipes retain their own ingredient references and remain usable.
-- GTCEu remains optional. The mod does not bundle GregTech itself.
+- **Collections Of Optimizations NeoForge** is bundled as a Jar-in-Jar dependency. The packaged build contains 270 mixin entries, including 82 vanilla mixins and targeted integrations for installed optional mods such as Create, Curios, Alex's Mobs, Cataclysm, and others. The upstream mod keeps its own mod ID, metadata, mixins, and license notices.
+- **GTCEu ingredient type lookup cache.** Caches the resolved ingredient-function chain by runtime ingredient class and capability content class. The cache stores resolved lists rather than repeatedly walking the superclass chain.
+- **Classloader-safe cache keys.** Both class dimensions use nested `ClassValue` instances; there is no global strong-key `Map<Class<?>, ...>` retaining stop-at classes. Cache generations are swapped atomically when GTCEu registers another ingredient function.
+- **GTCEu lifecycle cleanup.** Replaces the lookup-cache generation and clears GTCEu's temporary `MapIngredientPool` after the initial server recipe load and when the server stops. It does not clear GTCEu's recipe database or recipe ingredients.
+- **Optional integration.** GTCEu is not bundled and remains optional; reflection keeps the mod loadable without GTCEu.
 
-## Compatibility notes
+## Existing performance-mod compatibility
 
-This is an additive optimization layer, not a replacement for the performance mods already in a pack. The supplied 1.21.1 mod-list log already contains **FerriteCore 7.0.3**, **ModernFix 5.28.0**, and **C2ME 0.4.0-alpha.0.124**. They are intentionally not bundled again: duplicate mod IDs and overlapping mixins can cause loader conflicts. Collections Of Optimizations is included as the existing targeted integration set.
+This project is additive. It does not bundle duplicate copies of FerriteCore, ModernFix, or C2ME when those are already installed. Do not install overlapping performance mods blindly: compare mod IDs and mixin coverage first.
 
-The GTCEu integration is optional and uses reflection so packs without GTCEu can load the same jar. No machine ticking, recipe semantics, world generation, or machine behavior is disabled or throttled.
+## Scope and known gaps
 
-## What this mod cannot do
+This build includes the bundled Collections Of Optimizations patches and the GTCEu lookup/lifecycle integration. It is **not** a universal patch set for every mod in a pack. In particular, this repository currently has no dedicated implementation for AE2, Mekanism, MineColonies, or every other optional mod. Those require exact target versions, source/API inspection, and runtime compatibility tests; speculative mixins are intentionally not enabled.
 
-- It cannot change the launcher's `-Xmx` heap limit after the JVM has started.
-- It cannot guarantee that an entire large modpack fits in 4 GB. Actual peak heap depends on loaded content, resource packs, world data, active machines, entities, and player activity.
-- It does not patch unrelated Create, Mekanism, AE2, or world-generation internals without a version-specific implementation and compatibility test. Those mods must not be modified through speculative mixins.
+No gameplay content, machines, recipes, or world generation is removed or throttled. The mod does not change the launcher's `-Xmx` heap limit. Lower memory use and higher TPS are workload-dependent and must be measured in the target pack.
 
 ## Build
 
@@ -30,10 +28,10 @@ Requires Java 21 and Gradle 8.10.2+.
 gradle build
 ```
 
-Output: `build/libs/TooMuchOptimizations-0.1.0.jar`.
+Output: `build/libs/TooMuchOptimizations-0.2.0.jar`.
 
 ## Upstream attribution
 
 - Original Forge project: Misanthropy, [Collections Of Optimizations](https://github.com/Linggango/Collections-Of-Optimizations).
-- NeoForge 1.21.1 port bundled here: [GLDYM/Collections-Of-Optimizations-Neoforge](https://github.com/GLDYM/Collections-Of-Optimizations-Neoforge), packaged from the published 1.1.1 NeoForge release. Its own license notices are preserved in the nested jar.
+- NeoForge 1.21.1 port bundled here: [GLDYM/Collections-Of-Optimizations-Neoforge](https://github.com/GLDYM/Collections-Of-Optimizations-Neoforge). Its own license notices are preserved in the nested jar.
 - GregTech CEu integration uses the public GTCEu API reflectively and does not redistribute GTCEu.
